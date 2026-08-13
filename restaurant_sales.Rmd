@@ -1,8 +1,12 @@
 ---
-title: "RESTAURANT_SALES"
+title: "Restaurant Sales Analysis"
+author: "Elizabeth Ayucha"
+date: "`r Sys.Date()`"
 output:
-  html_document:
-    df_print: paged
+  pdf_document:
+    toc: true
+    number_sections: true
+    fig_caption: true
 ---
 
 # Project Overview
@@ -228,5 +232,5 @@ Overall, the results show that **the most frequently sold items are not necessar
 ## Closing connection
 
 ```{r}
-dbDisconnect(cn)
+dbDisconnect(con)
 ```
