@@ -1,0 +1,232 @@
+---
+title: "RESTAURANT_SALES"
+output:
+  html_document:
+    df_print: paged
+---
+
+# Project Overview
+
+This project focuses on analyzing restaurant sales data using a normalized relational MySsQL database hosted on Aiven Cloud. The dataset contains information about customer orders, items, prices, quantities, transaction amounts, payment methods, dates, and times of sale.
+
+The original dataset was transformed into a normalized relational structure consisting of **orders** and **items** tables, connected through the **item_name** foreign key. SQL will be used to query and aggregate the data, while R will be connected directly to the cloud database to perform further analysis and visualization.
+
+The project aims to explore sales patterns, revenue, item performance, transaction behavior, and time-related trends through SQL queries and R-based analysis.
+
+## **Loading packages**
+
+```{r}
+library(DBI)
+library(RMariaDB)
+library(tidyverse)
+```
+
+## Establishing database connection
+
+```{r}
+con <- dbConnect(
+  RMariaDB::MariaDB(),
+  host = Sys.getenv("AIVEN_HOST"),
+  user = Sys.getenv("AIVEN_USER"),
+  password = Sys.getenv("AIVEN_PASSWORD"),
+  dbname = Sys.getenv("AIVEN_DB"),
+  port = as.integer(Sys.getenv("AIVEN_PORT"))
+)
+```
+
+## Exploring the database
+
+```{r}
+result<-dbGetQuery(con,"
+                   SELECT *
+                   FROM orders
+                   LIMIT 10 ")
+result
+```
+
+```{r}
+items<-dbGetQuery(con,"
+                  SELECT *
+                  FROM items")
+items
+```
+
+## SQL analysis
+
+### Question 1
+
+How many orders were placed?
+
+```{r}
+total_orders<-dbGetQuery(con,"
+                          SELECT COUNT (order_id)
+                          AS total_orders
+                          FROM orders")
+total_orders
+```
+
+### Question 2
+
+Which item has the highest quantity sold?
+
+```{r}
+item_quantity<-dbGetQuery(con,"
+                SELECT item_name,sum(quantity) AS total_quantity
+                FROM orders
+                GROUP BY item_name
+                ORDER BY total_quantity DESC")
+item_quantity%>%
+  ggplot(aes(reorder(item_name,total_quantity),total_quantity))+
+  geom_col(aes(fill=item_name))+
+  labs(title = "Total quantity orderd per item",x="item name",y="total quantity")+
+  coord_flip()+
+  theme_bw() 
+
+```
+
+Interpretation
+
+Cold coffee had the highest quantity sale followed by sugarcane juice.
+
+### Question 3
+
+Which item generate the most revenue?
+
+```{r}
+total_revenue<-dbGetQuery(con,"
+                          SELECT item_name,sum(transaction_amount) AS Total_revenue
+                          FROM orders
+                          GROUP BY item_name
+                          ")
+total_revenue%>%
+  ggplot(aes(reorder(item_name,Total_revenue),Total_revenue))+
+  geom_col(aes(fill=item_name))+
+  labs(title = "Total revenue by item",x="Item name",y="Total revenue")+
+  coord_flip()+
+  theme_bw()
+```
+
+Interpretation
+
+Sandwich has the highest total revenue generated compared to the rest.
+
+### Question 4
+
+Which item types generate the most revenue?
+
+```{r}
+type_revenue<-dbGetQuery(con,"
+                         SELECT items.item_type,sum(orders.transaction_amount) AS total_revenue
+                         FROM orders
+                         JOIN items 
+                          ON orders.item_name=items.item_name
+                         GROUP BY items.item_type")
+type_revenue%>%
+  ggplot(aes(reorder(item_type,total_revenue),total_revenue))+
+  geom_col(aes(fill=item_type))+
+  labs(title = "Total revenue per item type",x="Item type",y="Total revenue")+
+  theme_bw() 
+```
+
+Interpretation
+
+Fast food generated the highest total revenue
+
+### Question 5
+
+Which transaction type is most common?
+
+```{r}
+count_transuction_type<-dbGetQuery(con,"
+                                   SELECT transaction_type,count (transaction_type) AS count_transaction_type
+                                   FROM orders
+                                   WHERE transaction_type is NOT NULL
+                                   AND TRIM(transaction_type) <> ''
+                                   GROUP BY transaction_type")
+count_transuction_type%>%
+  ggplot(aes(transaction_type,count_transaction_type))+
+  geom_col(aes(fill=transaction_type))+
+  labs(title = "Count of transaction types",x="Transaction type",y="count of transaction")+
+  theme_bw()
+```
+
+Interpretation
+
+Cash transaction is the most commonly used type of transaction based on the bar chart.
+
+### Question 6
+
+Which transaction type generates the most revenue?
+
+```{r}
+transaction_type_revenue<-dbGetQuery(con,"
+                                     SELECT transaction_type,sum(transaction_amount) AS TOTAL_renue
+                                     FROM orders
+                                     WHERE transaction_type is NOT NULL
+                                   AND TRIM(transaction_type) <> ''
+                                     GROUP BY transaction_type")
+transaction_type_revenue%>%
+  ggplot(aes(transaction_type,TOTAL_renue))+
+  geom_col(aes(fill=transaction_type))+
+  labs(title = "Total revenue by transaction type",x="Transaction type",y="TOTAL revenue")+
+  theme_bw()
+```
+
+Interpretation
+
+Based on the bar chart, cash transaction type generates the highest revenue.
+
+### Question 7
+
+Which receiver handled the most orders?
+
+```{r}
+total_order_by_receiver<-dbGetQuery(con,"
+                                SELECT received_by,count(received_by) AS total_orders
+                                FROM orders
+                                GROUP BY received_by")
+total_order_by_receiver%>%
+  ggplot(aes(received_by,total_orders))+
+  geom_col(aes(fill=received_by))+
+  labs(title = "Total orders per gender of person handling the orders",x="Gender receiving order",y="Total orders received")+
+  theme_bw()
+```
+
+Interpretation
+
+Based on the bar graph, most orders were received by a Mr.
+
+### Question 8
+
+How does revenue change over time?
+
+```{r}
+library(lubridate)
+revenue_over_time<-dbGetQuery(con,"
+                              SELECT date,sum(transaction_amount) AS TOTAL_REVENUE
+                              FROM orders
+                              GROUP BY date")
+revenue_over_time%>%
+  mutate(date = parse_date_time(date, orders = c("dmy", "mdy")))%>%
+  ggplot(aes(x = date, y = TOTAL_REVENUE)) +
+  geom_line(aes(color="red")) +
+  labs(
+    title = "Revenue Over Time",
+    x = "Date",
+    y = "Total Revenue"
+  ) +
+  theme_minimal() 
+  
+```
+
+## Conclusion
+
+The analysis revealed clear differences in sales and revenue across items and transaction types. Cold coffee had the highest quantity sold, while sandwiches generated the highest revenue among individual items. Fast Food was the highest-revenue item type, and cash was both the most common transaction type and the largest contributor to revenue.
+
+Overall, the results show that **the most frequently sold items are not necessarily the highest-revenue items**, highlighting the importance of considering both sales volume and revenue when evaluating restaurant performance.
+
+## Closing connection
+
+```{r}
+dbDisconnect(cn)
+```
